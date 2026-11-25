@@ -14,15 +14,16 @@ export const VIDEO = path.join(OUT, 'hover-video');
 export const APP = 'https://app.autodeploy.fyi';
 export const API = 'https://api.autodeploy.fyi';
 /**
- * The project the capture deploys once: the owner's portfolio (Next.js, server-rendered). It
- * builds on AutoDeploy's own sandbox, so its log streams line by line, and its validated render
- * is a real site. (autodeploy-actions-test builds on GitHub Actions: its log lands in one batch.)
+ * The project the capture deploys once and the flows walk through: the demo org's Next.js app
+ * (server-rendered). It builds on AutoDeploy's own sandbox, so its log streams line by line, and
+ * its validated render is a real site. (autodeploy-actions-test builds on GitHub Actions: its log
+ * lands in one batch.) Until 2026-11-25 this was the owner's portfolio, since removed.
  */
-export const DEPLOY_SLUG = 'portfolio-ai';
+export const DEPLOY_SLUG = 'demo-next';
 /** A live site AutoDeploy serves, shown at the end of the flow. */
-export const LIVE_SITE = 'https://portfolio-ai.autodeploy.dpdns.org/';
+export const LIVE_SITE = 'https://demo-next.autodeploy.dpdns.org/';
 /** The project whose server-rendered runtime panel is shown. */
-export const SSR_SLUG = 'portfolio-ai';
+export const SSR_SLUG = 'demo-next';
 
 export const TZ = 'Asia/Kolkata';
 export const LOCALE = 'en-IN';
@@ -41,9 +42,12 @@ export const VIEWPORTS = {
   video: { viewport: { width: 1024, height: 576 }, deviceScaleFactor: 2 },
 };
 
-/** The API token the production smoke suite uses (git-ignored). */
+/**
+ * An API token for the demo org, where DEPLOY_SLUG lives (git-ignored). The production smoke
+ * suite keeps its own (infra/deploy/.e2e-token), in the owner's org.
+ */
 export function token() {
-  const file = path.join(REPO, 'infra/deploy/.e2e-token');
+  const file = path.join(REPO, 'infra/deploy/.demo-token');
   if (!fs.existsSync(file)) throw new Error(`No API token: save one to ${file}`);
   return fs.readFileSync(file, 'utf8').trim();
 }

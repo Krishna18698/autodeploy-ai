@@ -309,9 +309,9 @@ export class RuntimeManager {
     return { ok: false };
   }
 
+  /** Marks the instance used now (each request does, as it starts and as it ends). */
   touch(inst: Instance) {
     inst.lastRequest = Date.now();
-    inst.requests++;
   }
 
   /**
@@ -500,8 +500,11 @@ export class RuntimeManager {
       where status in ('starting', 'running')`;
   }
 
+  /** All at once: until this returns, no gateway answers (a deploy is waiting on it). */
   async stopAll() {
-    for (const id of [...this.running.keys()]) await this.stop(id, 'gateway shutdown');
+    await Promise.allSettled(
+      [...this.running.keys()].map((id) => this.stop(id, 'gateway shutdown')),
+    );
   }
 
   private async record(

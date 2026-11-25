@@ -38,9 +38,16 @@ last, each only on the owner's yes.
 
 ## Done
 
+**2026-11-25**
+- [x] **GitHub's own outages no longer email the owner:** during GitHub's incident (from 15:55 UTC) its webhook deliveries list answered 500, and the webhook catch-up's first failed run went to Sentry. It runs every 5 minutes and loses nothing by waiting, so a GitHub 5xx or 429 is now logged as a warning and reported once, if it lasts 30 minutes; any other failure is still reported at once.
+- [x] **The owner's portfolio removed from AutoDeploy** (owner's decision; the demo org's four apps show every feature). The screenshot harness and its flows now use the demo org and `demo-next`, with the demo token; the smoke suite keeps its own token.
+- [x] **Deploys report where image builds spend their time:** each image's build time, the steps that came from Docker's cache, and the slowest steps, in the deploy log.
+
 **2026-11-14**
 - [x] **Dependabot and pnpm audit clean where fixes exist:** the Nuxt and SvelteKit test apps upgraded within their majors (Nuxt: 2 high and 6 moderate gone; minimatch 11.0.1 pinned under readdir-glob), and Testcontainers' archiver-utils moved from glob 10 to 14.0.2. `pnpm audit` (dev included): none. Left: deepmerge ≤4.3.1 (low, prototype poisoning, build-time only in both test apps), for which no fixed version exists. Both apps built and served locally with their smoke markers.
 - [x] **KV usage:** no 50% warning since the 2026-10-31 fix (owner, 2026-11-14).
+- [x] **Server-rendered sites no longer answer 502 during a platform deploy:** each deploy replaces the SSR gateway, and for the seconds nothing listened the tunnel answered 502 itself, which the edge passed to visitors (seen on portfolio-ai at 03:31 UTC, mid-deploy of 12ecc51). The gateway now marks every answer it gives and, while shutting down, answers "restarting" instead of starting sites, gives answers under way 5 s to finish, and stops sites all at once rather than one by one. The edge sends a page load again through ~20 s of unmarked 502-504s or "restarting"; the gateway's own errors and the apps' pass straight through, and a form is never sent twice. ADR 0008's "zero-downtime deploys" now holds for these sites too.
+- [x] **A site's request count was doubled:** every request was counted as it started and again as it ended (the deployment's Server panel showed 4 for 2 visits).
 
 **2026-11-12** (audit)
 - [x] **Pages fetch their data with the account again:** making requests cancellable (2026-11-04) undid the 2026-10-30 gain: the page mounted out of sight was unmounted when the account arrived, which cancelled its requests in flight and sent them again. The dashboard now renders in place under the opening logo, so nothing is remounted; traced, every request starts in one round.

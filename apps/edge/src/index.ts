@@ -270,17 +270,41 @@ function withDeployment(res: Response, target: RouteValue, method: string): Resp
   return new Response(method === 'HEAD' ? null : res.body, { status: res.status, headers });
 }
 
+/** On every answer the gateway itself gives (apps/worker/src/gateway/proxy.ts). */
+const GATEWAY_MARK = 'x-autodeploy-gateway';
+
+/**
+ * Each platform deploy replaces the gateway, and for a few seconds nothing
+ * listens: the tunnel answers 502 itself, and the gateway on its way out
+ * answers 'restarting'. A page load waits it out, asking again after each of
+ * these pauses (~20 s in all; the 2026-11-14 deploy showed visitors a 502).
+ */
+export const RUNTIME_RETRY_PAUSES_MS = [
+  250, 500, 1000, 1000, 2000, 2000, 2000, 2000, 3000, 3000, 3000,
+];
+
+/** No answer, or one the gateway didn't give (the tunnel's), or its 'restarting'. */
+function gatewayAway(res: Response | null): boolean {
+  if (!res) return true;
+  const mark = res.headers.get(GATEWAY_MARK);
+  if (mark === 'restarting') return true;
+  return !mark && res.status >= 502 && res.status <= 504;
+}
+
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
 /**
  * Server-rendered request → the gateway, which wakes the deployment's container
  * if needed and streams the response back (SSE and streamed AI replies work).
  */
-async function proxyRuntime(
+export async function proxyRuntime(
   request: Request,
   env: Env,
   host: string,
   target: RouteValue,
   url: URL,
   cookie: string | null | undefined,
+  wait: (ms: number) => Promise<void> = pause,
 ): Promise<Response> {
   if (!env.RUNTIME_URL) return notFound('Server-rendered sites are not enabled here.', 502);
   const headers = new Headers(request.headers);
@@ -295,18 +319,30 @@ async function proxyRuntime(
   if (client) headers.set('x-forwarded-for', client);
   headers.set('x-autodeploy-deployment', target.deploymentId);
   headers.set('x-internal-token', env.INTERNAL_TOKEN);
-  try {
+  // A page load can be sent again; a form's body can be read only once.
+  const resendable = request.method === 'GET' || request.method === 'HEAD';
+  const pauses = resendable ? RUNTIME_RETRY_PAUSES_MS : [];
+  for (let i = 0; ; i++) {
     const res = await fetch(new URL(url.pathname + url.search, env.RUNTIME_URL), {
       method: request.method,
       headers,
-      body: request.method === 'GET' || request.method === 'HEAD' ? null : request.body,
+      body: resendable ? null : request.body,
       redirect: 'manual',
-    });
-    const out = new Response(res.body, res);
-    out.headers.set('x-autodeploy-deployment', `${target.projectSlug}#${target.number}`);
-    return out;
-  } catch {
-    return notFound('The site is temporarily unavailable.', 502);
+    }).catch(() => null);
+    if (res && !gatewayAway(res)) {
+      const out = new Response(res.body, res);
+      out.headers.delete(GATEWAY_MARK);
+      out.headers.set('x-autodeploy-deployment', `${target.projectSlug}#${target.number}`);
+      return out;
+    }
+    await res?.body?.cancel();
+    const next = pauses[i];
+    if (next === undefined) {
+      return res
+        ? notFound('The site is restarting; try again in a moment.', 503)
+        : notFound('The site is temporarily unavailable.', 502);
+    }
+    await wait(next);
   }
 }
 

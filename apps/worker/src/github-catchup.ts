@@ -149,6 +149,20 @@ export async function catchUp(d: CatchUpDeps, now = Date.now()) {
 
 // ---- wired to GitHub and the database
 
+/** An outside service is down; the task runs again on its next tick (cron.ts). */
+export class UpstreamDown extends Error {}
+
+/**
+ * GitHub's answer, or why not: a 5xx or 429 is GitHub's own outage (a 500 on
+ * the deliveries list during its incident of 2026-11-25), anything else is a
+ * fault of ours (a revoked key, a missing permission) and reported at once.
+ */
+export function githubOk(r: Response): Response {
+  if (r.ok) return r;
+  const message = `GitHub ${r.status} ${r.url}`;
+  throw r.status >= 500 || r.status === 429 ? new UpstreamDown(message) : new Error(message);
+}
+
 type ListedDelivery = {
   id: number;
   guid: string;
@@ -160,10 +174,7 @@ type ListedDelivery = {
 export async function catchUpWebhooks(deps: Deps) {
   const gh = deps.installations;
   if (!gh) return;
-  const ok = async (r: Response) => {
-    if (!r.ok) throw new Error(`GitHub ${r.status} ${r.url}`);
-    return r;
-  };
+  const ok = async (r: Response) => githubOk(r);
   const result = await catchUp({
     async deliveries(since) {
       const out: Attempt[] = [];

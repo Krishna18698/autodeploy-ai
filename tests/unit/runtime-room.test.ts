@@ -408,18 +408,50 @@ describe('the proxy, when the server it was sent to is dead', () => {
       method,
       ...(method === 'POST' && { body: 'x' }),
     });
-    const out = { status: res.status, body: await res.text() };
+    const out = {
+      status: res.status,
+      body: await res.text(),
+      mark: res.headers.get('x-autodeploy-gateway'),
+    };
     gw.close();
     return out;
   }
 
   it('leaves a page load to the gateway to send again', async () => {
-    expect(await front(() => 'retry', 'GET')).toEqual({ status: 200, body: 'sent again' });
+    expect(await front(() => 'retry', 'GET')).toMatchObject({ status: 200, body: 'sent again' });
   });
 
-  it('answers 502 when the gateway does not send it again', async () => {
+  it('answers 502 when the gateway does not send it again, marked as its own', async () => {
     const r = await front(() => undefined, 'POST');
     expect(r.status).toBe(502);
     expect(r.body).toContain('This site stopped responding.');
+    // Marked: the edge passes it on instead of waiting for a gateway to come back.
+    expect(r.mark).toBe('1');
+  });
+});
+
+describe("the gateway's mark on what it answers", () => {
+  it("is on the app's answers, and an app can't set it itself", async () => {
+    const app = createServer((_req, res) =>
+      res.writeHead(503, { 'x-autodeploy-gateway': 'restarting' }).end('busy'),
+    );
+    await new Promise<void>((r) => app.listen(0, '127.0.0.1', r));
+    const gw = createServer((req, res) =>
+      proxyToApp(
+        req,
+        res,
+        { host: '127.0.0.1', port: (app.address() as AddressInfo).port },
+        { memory: new Map(), learn() {} },
+        () => undefined,
+      ),
+    );
+    await new Promise<void>((r) => gw.listen(0, '127.0.0.1', r));
+    const res = await fetch(`http://127.0.0.1:${(gw.address() as AddressInfo).port}/`);
+    expect(res.status).toBe(503);
+    expect(await res.text()).toBe('busy');
+    // An app saying 'restarting' would have the edge ask it again and again.
+    expect(res.headers.get('x-autodeploy-gateway')).toBe('1');
+    gw.close();
+    app.close();
   });
 });

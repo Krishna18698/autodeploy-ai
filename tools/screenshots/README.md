@@ -1,7 +1,7 @@
 # Screenshot harness
 
-Captures the **real product in production** (app.autodeploy.fyi, signed in with the smoke
-suite's API token) on desktop and phone, and turns the captures into framed screens, a contact
+Captures the **real product in production** (app.autodeploy.fyi, signed in to the demo org
+with an API token) on desktop and phone, and turns the captures into framed screens, a contact
 sheet, portfolio covers, a featured image and a hover video. It also holds the end-to-end flows.
 
 Output goes to `project/` at the repo root (gitignored).
@@ -9,12 +9,12 @@ Output goes to `project/` at the repo root (gitignored).
 ## Run it
 
 Uses the repository's own Playwright (`pnpm install` at the root), ffmpeg for the video, and
-the token in `infra/deploy/.e2e-token`.
+a demo-org token in `infra/deploy/.demo-token`.
 
 ```bash
 cd tools/screenshots
 node capture.mjs            # every page; deploys nothing
-node capture.mjs --deploy   # also deploys portfolio-ai once and records it (changes that live site)
+node capture.mjs --deploy   # also deploys demo-next once and records it (changes that live site)
 node capture.mjs --live     # only the live deployment's page, timeline and the video's last frame
 node compose.mjs            # frames, contact sheet, covers, featured
 node video.mjs              # the hover video from the recorded deploy

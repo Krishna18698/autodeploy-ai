@@ -12,7 +12,7 @@ import { Storage } from '@autodeploy/storage';
 import { createLogger, initErrorReporting, reportError } from '@autodeploy/telemetry';
 import { loadEnv } from './env.js';
 import { SiteCookieMemory } from './gateway/cookies.js';
-import { page, proxyToApp, stopped } from './gateway/proxy.js';
+import { MARK, page, proxyToApp, stopped } from './gateway/proxy.js';
 import { RuntimeManager, RuntimeUnavailable } from './gateway/runtimes.js';
 
 // The SSR runtime gateway (ADR 0008). The edge Worker sends every request for a
@@ -52,6 +52,10 @@ function authorized(h: IncomingHttpHeaders): boolean {
   return b.length === token.length && timingSafeEqual(b, token);
 }
 
+/** Set once shutdown begins; inFlight counts site requests not yet answered. */
+let closing = false;
+let inFlight = 0;
+
 const server = createServer(async (req, res) => {
   // Health is for the container's own check (loopback) and token holders; the
   // public run. hostname shouldn't reveal how many apps are awake.
@@ -65,9 +69,24 @@ const server = createServer(async (req, res) => {
   }
   const id = req.headers['x-autodeploy-deployment'];
   if (!authorized(req.headers) || typeof id !== 'string' || !UUID.test(id)) {
-    res.writeHead(403).end();
+    res.writeHead(403, { [MARK]: '1' }).end();
     return;
   }
+  // Shutting down (a platform deploy): no new sites start; the edge waits and
+  // asks again, and the next gateway answers.
+  if (closing) {
+    res.writeHead(503, {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      connection: 'close',
+      'retry-after': '5',
+      [MARK]: 'restarting',
+    });
+    res.end(page(503, 'This site is restarting; try again in a moment.'));
+    return;
+  }
+  inFlight++;
+  res.on('close', () => inFlight--);
   await serve(req, res, id);
 });
 
@@ -94,6 +113,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, id: string, retr
     res.writeHead(status, {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
+      [MARK]: '1',
     });
     res.end(
       page(status, err instanceof RuntimeUnavailable ? err.message : 'This site failed to start.'),
@@ -101,6 +121,7 @@ async function serve(req: IncomingMessage, res: ServerResponse, id: string, retr
     return;
   }
   runtimes.touch(inst);
+  if (!retried) inst.requests++;
   inst.active++;
   let finished = false;
   const done = () => {
@@ -154,8 +175,16 @@ const reaper = setInterval(() => {
 server.listen(env.GATEWAY_PORT, () => log.info({ port: env.GATEWAY_PORT }, 'gateway listening'));
 
 async function shutdown() {
+  if (closing) return;
+  closing = true;
   clearInterval(reaper);
   server.close();
+  server.closeIdleConnections();
+  // Answers already under way (a streamed reply, say) get a few seconds to
+  // finish before their servers stop; the gap until the next gateway answers
+  // has to stay inside what the edge waits (RUNTIME_WAIT_MS, apps/edge).
+  const until = Date.now() + 5_000;
+  while (inFlight > 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
   await runtimes.stopAll().catch(() => {});
   await sql.end({ timeout: 5 });
   process.exit(0);

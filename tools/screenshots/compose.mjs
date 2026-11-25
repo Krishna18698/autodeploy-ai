@@ -13,13 +13,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
-import { OUT, RAW, REPO } from './config.mjs';
+import { LIVE_SITE, OUT, RAW, REPO } from './config.mjs';
 
 const FRAMED = path.join(OUT, 'screens', 'framed');
 const COVERS = path.join(OUT, 'covers');
 const FEATURED = path.join(OUT, 'featured');
 const APP_HOST = 'app.autodeploy.fyi';
-const SITE_HOST = 'portfolio-ai.autodeploy.dpdns.org';
+const SITE_HOST = new URL(LIVE_SITE).host;
 
 const img = (file) => `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`;
 const has = (vp, id) => fs.existsSync(path.join(RAW, vp, `${id}.png`));

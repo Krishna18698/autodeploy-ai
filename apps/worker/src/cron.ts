@@ -3,7 +3,7 @@ import { reconcileRoutes, transition } from '@autodeploy/db';
 import { reapExpiredLeases, stats } from '@autodeploy/queue';
 import { reportError } from '@autodeploy/telemetry';
 import type { Deps } from './deps.js';
-import { catchUpWebhooks } from './github-catchup.js';
+import { catchUpWebhooks, UpstreamDown } from './github-catchup.js';
 import { metrics } from './metrics.js';
 import { sweepStorage } from './storage-sweep.js';
 
@@ -13,7 +13,28 @@ import { sweepStorage } from './storage-sweep.js';
 
 const LEADER_LOCK = 727_002;
 
-type Task = { name: string; everyMs: number; run: (deps: Deps) => Promise<void>; last?: number };
+type Task = {
+  name: string;
+  everyMs: number;
+  run: (deps: Deps) => Promise<void>;
+  last?: number;
+  /** Failed runs in a row. */
+  failures?: number;
+};
+
+/** How long an outside service may be down before a task's failures are reported. */
+export const OUTAGE_GRACE_MS = 30 * 60_000;
+
+/**
+ * Whether a task's failure goes to Sentry (and so to the owner's inbox). A
+ * fault of ours: at once. An outside service down (GitHub answering 500 during
+ * its own incident, 2026-11-25): only once it has lasted OUTAGE_GRACE_MS, and
+ * then once, since the task runs again on its next tick and loses nothing.
+ */
+export function reportFailure(err: unknown, failuresInARow: number, everyMs: number): boolean {
+  if (!(err instanceof UpstreamDown)) return true;
+  return failuresInARow === Math.ceil(OUTAGE_GRACE_MS / everyMs) + 1;
+}
 
 const TASKS: Task[] = [
   {
@@ -200,10 +221,23 @@ export function startCron(deps: Deps): { stop: () => Promise<void> } {
           for (const t of TASKS) {
             if (t.last && now - t.last < t.everyMs) continue;
             t.last = now;
-            await t.run(deps).catch((err) => {
-              deps.log.error({ err, task: t.name }, 'maintenance task failed');
-              reportError(err, { tags: { task: t.name } });
-            });
+            await t.run(deps).then(
+              () => {
+                t.failures = 0;
+              },
+              (err) => {
+                const failures = (t.failures ?? 0) + 1;
+                t.failures = failures;
+                if (reportFailure(err, failures, t.everyMs)) {
+                  deps.log.error({ err, task: t.name, failures }, 'maintenance task failed');
+                  reportError(err, { tags: { task: t.name } });
+                } else
+                  deps.log.warn(
+                    { err, task: t.name, failures },
+                    'maintenance task failed: an outside service is down; it runs again next time',
+                  );
+              },
+            );
           }
         }
       } catch (err) {

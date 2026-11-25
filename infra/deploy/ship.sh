@@ -117,9 +117,11 @@ for spec in api:apps/api/Dockerfile:. worker:apps/worker/Dockerfile:. egress:inf
   # Its own log, a new file each ship (not /tmp: an older /tmp/build-*.log left
   # by the login user can't be written by root there, fs.protected_regular).
   log=$ON_VM_LOGS/build-\$name-$tag-$RUN_ID.log
+  start=\$(date +%s)
   docker build --progress=plain -f "\$file" -t ghcr.io/$owner/autodeploy-\$name:$tag "\$ctx" >"\$log" 2>&1 ||
     { echo "✗ \$name image failed:"; tail -40 "\$log"; exit 1; }
-  echo "  built \$name"
+  echo "  built \$name in \$(( \$(date +%s) - start )) s"
+  bash $dir/src/infra/deploy/lib/build-report.sh "\$log" || true
 done
 EOF
 on_vm images "$tmp/images.sh"
