@@ -8,9 +8,14 @@ COPY apps/worker apps/worker
 # The root package.json references @autodeploy/api (integration tests); pnpm
 # only needs its manifest to resolve the workspace, not its code.
 COPY apps/api/package.json apps/api/package.json
-RUN pnpm install --frozen-lockfile --filter @autodeploy/worker...
-RUN pnpm --filter @autodeploy/worker build \
- && pnpm --config.node-linker=hoisted --filter @autodeploy/worker deploy --prod --legacy /out
+# The pnpm store is a build cache kept between builds, not a layer: a package
+# already downloaded is never downloaded again, even when a code change means
+# this step runs again (images took ~4 min a deploy, 2026-11-10).
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm install --frozen-lockfile --prefer-offline --store-dir /pnpm/store --filter @autodeploy/worker...
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm --filter @autodeploy/worker build \
+ && pnpm --config.node-linker=hoisted --store-dir /pnpm/store --prefer-offline --filter @autodeploy/worker deploy --prod --legacy /out
 
 FROM node:24-bookworm-slim
 ENV NODE_ENV=production \
