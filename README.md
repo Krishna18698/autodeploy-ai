@@ -55,7 +55,9 @@ GitHub ─webhook─▶ API (Fastify, 2×) ─tx─▶ Postgres ── jobs (SKI
   ([ADR 0011](docs/adr/0011-cookies-on-the-shared-sites-domain.md)).
   A site's server that dies (killed for going over its memory, say) is
   noticed and started again on the next visit, which the gateway retries for
-  it, instead of failing every visitor until a redeploy.
+  it, instead of failing every visitor until a redeploy. When the platform
+  itself redeploys and the gateway is replaced, the edge holds page loads for
+  the few seconds that takes, so visitors see a slow page, not an error.
 - **Builds on GitHub Actions** instead, if a project chooses: the repository's
   own workflow builds it and hands the output back over OIDC, so nothing but
   the build's result reaches the VM ([ADR 0010](docs/adr/0010-builds-on-github-actions.md)).
@@ -102,6 +104,7 @@ re-runs after UI changes.
 | Sandbox escape attempts in production | **10/10** contained |
 | Rollback through the API | **11.7 ms**, nothing rebuilt |
 | Server-rendered sites awake at once on the free VM | **20** in ~1.1 GiB; ~15,000 requests, all 200 |
+| A platform deploy replacing the sites' gateway, one site visited every second | **390/390** answered; longest wait **4.4 s** |
 | The owner's Next.js portfolio, build start to live in production | **133 s** |
 
 Every number, with the command that produced it and the bugs the tests found:
@@ -120,7 +123,7 @@ Every number, with the command that produced it and the bugs the tests found:
 | Envelope encryption with key rotation | `packages/crypto` |
 | Circuit breakers, retries, timeouts, bulkheads | `packages/resilience`, `packages/ai` |
 | OpenTelemetry traces across API → queue → worker; Prometheus metrics | `packages/telemetry`, `apps/worker/src/metrics.ts` |
-| Leader-elected maintenance (advisory lock) | `apps/worker/src/cron.ts` |
+| Leader-elected maintenance (advisory lock); an outside service's outage alerts only after 30 min | `apps/worker/src/cron.ts` |
 | Scale-to-zero containers: on-demand start, idle reaping, LRU cap, cold-start tracking, SSRF-guarded egress | `apps/worker/src/gateway*`, `infra/sandbox/egress` |
 | Zero-downtime deploys, encrypted backups, restore drill, IaC | `infra/` |
 | Portfolio mode: a read-only demo for everyone, deploys by approval | `apps/api/src/services/portfolio.ts`, `apps/api/src/routes/admin.ts` |
@@ -148,8 +151,8 @@ API docs: http://localhost:4000/docs.
 ## Tests
 
 ```bash
-pnpm test               # 349 unit tests (pure domain code, the gateway, real Chromium for cookies)
-pnpm test:integration   # 125 tests on real Postgres / Valkey / Kafka (Testcontainers),
+pnpm test               # 371 unit tests (pure domain code, the gateway, real Chromium for cookies)
+pnpm test:integration   # 128 tests on real Postgres / Valkey / Kafka (Testcontainers),
                         #   including an authorization matrix generated from every route
 pnpm test:e2e           # 8 Playwright tests against the running stack
 pnpm test:smoke         # 18 end-to-end checks of what a user does (see below)
