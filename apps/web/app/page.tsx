@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { Hero } from '@/components/landing/Hero';
 import { Nav } from '@/components/landing/Nav';
 import { Architecture } from '@/components/landing/sections/Architecture';
@@ -6,6 +7,11 @@ import { Features } from '@/components/landing/sections/Features';
 import { Numbers } from '@/components/landing/sections/Numbers';
 import { Recovery } from '@/components/landing/sections/Recovery';
 import { Waiting } from '@/components/landing/sections/Waiting';
+
+// The one address search engines should use for this page. Without one,
+// Search Console reported a "duplicate without user-selected canonical"
+// (2026-12-11).
+export const metadata: Metadata = { alternates: { canonical: '/' } };
 
 export default function Landing() {
   return (

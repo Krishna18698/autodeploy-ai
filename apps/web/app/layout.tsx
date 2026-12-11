@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
+import { SITE_URL } from '../lib/site';
 import './globals.css';
 
 // display 'swap': Geist always shows once loaded; next/font sizes the
@@ -9,6 +10,8 @@ const sans = Geist({ subsets: ['latin'], variable: '--font-geist', display: 'swa
 const mono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono', display: 'swap' });
 
 export const metadata: Metadata = {
+  // Lets each public page name its address as a path (`alternates.canonical`).
+  metadataBase: new URL(SITE_URL),
   title: 'AutoDeploy — deploys that fix themselves',
   description:
     'Connect a repo. AutoDeploy detects, builds, diagnoses, repairs and validates — and shows you every decision.',

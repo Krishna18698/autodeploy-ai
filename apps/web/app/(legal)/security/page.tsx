@@ -2,7 +2,10 @@ import type { Metadata } from 'next';
 import { Contact, LegalTitle } from '@/components/legal';
 import { LEGAL } from '@/lib/legal';
 
-export const metadata: Metadata = { title: 'Security · AutoDeploy' };
+export const metadata: Metadata = {
+  title: 'Security · AutoDeploy',
+  alternates: { canonical: '/security' },
+};
 
 export default function Security() {
   return (

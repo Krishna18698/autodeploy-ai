@@ -3,7 +3,10 @@ import Link from 'next/link';
 import { Contact, LegalTitle } from '@/components/legal';
 import { LEGAL } from '@/lib/legal';
 
-export const metadata: Metadata = { title: 'Terms of Service · AutoDeploy' };
+export const metadata: Metadata = {
+  title: 'Terms of Service · AutoDeploy',
+  alternates: { canonical: '/terms' },
+};
 
 export default function Terms() {
   return (

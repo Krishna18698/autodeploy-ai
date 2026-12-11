@@ -2,7 +2,10 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Contact, LegalTitle } from '@/components/legal';
 
-export const metadata: Metadata = { title: 'Acceptable Use Policy · AutoDeploy' };
+export const metadata: Metadata = {
+  title: 'Acceptable Use Policy · AutoDeploy',
+  alternates: { canonical: '/acceptable-use' },
+};
 
 export default function AcceptableUse() {
   return (

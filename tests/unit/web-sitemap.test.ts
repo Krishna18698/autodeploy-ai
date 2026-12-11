@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import robots from '../../apps/web/app/robots';
@@ -8,11 +8,13 @@ import { PRIVATE_PATHS, PUBLIC_PAGES, SITE_URL } from '../../apps/web/lib/site';
 // 2026-11-30: the dashboard's host had no sitemap or robots.txt when it was
 // added to Google Search Console. Every page must be listed, kept out, or
 // (only the sign-in page) left to be found through links.
+// 2026-12-11: Search Console reported a "duplicate without user-selected
+// canonical", so each listed page names its own address.
 
 const APP = join(__dirname, '../../apps/web/app');
 const LEFT_TO_LINKS = ['/login'];
 
-function pages(dir: string): string[] {
+function pages(dir: string): { route: string; file: string }[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const path = join(dir, e.name);
     if (e.isDirectory()) return pages(path);
@@ -20,7 +22,7 @@ function pages(dir: string): string[] {
     const segments = relative(APP, dir)
       .split(sep)
       .filter((s) => s && !s.startsWith('(')); // route groups add no segment
-    return [`/${segments.join('/')}`];
+    return [{ route: `/${segments.join('/')}`, file: path }];
   });
 }
 
@@ -30,7 +32,8 @@ const kept = (route: string) =>
   );
 
 describe('what search engines are told about app.<domain>', () => {
-  const routes = pages(APP);
+  const found = pages(APP);
+  const routes = found.map((p) => p.route);
 
   it('finds the pages (sanity)', () => {
     expect(routes).toContain('/');
@@ -58,5 +61,12 @@ describe('what search engines are told about app.<domain>', () => {
     const r = robots();
     expect(r.sitemap).toBe(`${SITE_URL}/sitemap.xml`);
     expect(Array.isArray(r.rules) ? r.rules[0]?.disallow : r.rules.disallow).toEqual(PRIVATE_PATHS);
+  });
+
+  it('gives each listed page its own address as canonical', () => {
+    for (const p of PUBLIC_PAGES) {
+      const page = found.find((f) => f.route === p);
+      expect(page && readFileSync(page.file, 'utf8')).toContain(`canonical: '${p}'`);
+    }
   });
 });

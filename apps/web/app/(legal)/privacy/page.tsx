@@ -3,7 +3,10 @@ import Link from 'next/link';
 import { Contact, LegalTitle } from '@/components/legal';
 import { LEGAL } from '@/lib/legal';
 
-export const metadata: Metadata = { title: 'Privacy Policy · AutoDeploy' };
+export const metadata: Metadata = {
+  title: 'Privacy Policy · AutoDeploy',
+  alternates: { canonical: '/privacy' },
+};
 
 export default function Privacy() {
   return (
