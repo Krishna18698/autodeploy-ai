@@ -1,0 +1,61 @@
+name: new-year
+
+# Rebuilds the dashboard on Vercel once a year, on 1 January, so the © year in
+# the footers of the landing page and the policies turns over. Those pages are
+# built once per deploy; without this they'd show last year until the next one.
+# It rebuilds the commit that is live (the last successful deploy), never newer
+# code that hasn't been through a deploy. Vercel builds in UTC, so it runs just
+# after midnight UTC (05:37 in India).
+#
+# Secrets: the production environment's VERCEL_* ones, the same as deploy.yml.
+# GitHub turns off scheduled workflows in a repository with no activity for 60
+# days; re-enable it under Actions → new-year if that happens.
+
+on:
+  schedule:
+    - cron: '7 0 1 1 *' # off the hour: GitHub runs on-the-hour jobs late
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - name: The commit that is live
+        id: live
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh run list -R "$GITHUB_REPOSITORY" --workflow=deploy.yml --status=success -L 1 --json headSha -q '.[0].headSha')
+          [ -n "$sha" ] || { echo "no successful deploy found"; exit 1; }
+          echo "sha=$sha" >>"$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.live.outputs.sha }}
+
+      - name: Dashboard (Vercel)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: npx --yes vercel@65.1.0 deploy --prod --yes --force --token "$VERCEL_TOKEN"
+
+      # Fails the run (and GitHub emails you) if a footer still shows last year.
+      - name: Footers show this year
+        run: |
+          year=$(date -u +%Y)
+          for page in / /terms /privacy /security /acceptable-use; do
+            shown=$(curl -fsS "https://app.autodeploy.fyi$page" | grep -oE '©[^0-9]{0,30}[0-9]{4}' | head -1 | grep -oE '[0-9]{4}$')
+            echo "  $page → © $shown"
+            [ "$shown" = "$year" ] || { echo "✗ $page shows $shown, not $year"; exit 1; }
+          done
