@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Logo } from '@/components/ui/logo';
-import { LEGAL_PAGES } from '@/lib/legal';
+import { copyrightYear, LEGAL_PAGES } from '@/lib/legal';
 
 export function Closing() {
   return (
@@ -39,7 +39,7 @@ export function Closing() {
         <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 text-[13px] sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="flex items-center gap-4">
             <Logo />
-            <span className="text-[12px] text-muted">© {new Date().getFullYear()}</span>
+            <span className="text-[12px] text-muted">© {copyrightYear()}</span>
           </div>
           <nav aria-label="Footer">
             <ul className="flex flex-wrap gap-x-5 gap-y-2">

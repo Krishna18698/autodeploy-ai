@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Logo } from '@/components/ui/logo';
-import { LEGAL, LEGAL_PAGES } from '@/lib/legal';
+import { copyrightYear, LEGAL, LEGAL_PAGES } from '@/lib/legal';
 
 // Plain reading pages: no scroll effects, readable line length, and the same
 // header and footer on each so people can move between the policies.
@@ -32,7 +32,7 @@ export default function LegalLayout({ children }: { children: React.ReactNode })
             ))}
           </ul>
           <span className="font-mono text-[11px] text-muted">
-            © {new Date().getFullYear()} {LEGAL.operator}
+            © {copyrightYear()} {LEGAL.operator}
           </span>
         </div>
       </footer>

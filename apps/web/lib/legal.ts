@@ -13,6 +13,15 @@ export const LEGAL = {
   siteDomain: 'autodeploy.dpdns.org',
 } as const;
 
+/**
+ * The footers' © year, as it is in India, where the operator is. Pages are
+ * built on Vercel's UTC clock, which turns over 5½ hours later: a build just
+ * after midnight in India (2027-01-01) still printed 2026.
+ */
+export function copyrightYear(now = new Date()): string {
+  return new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Asia/Kolkata' }).format(now);
+}
+
 export const LEGAL_PAGES = [
   ['Terms of Service', '/terms'],
   ['Privacy Policy', '/privacy'],
